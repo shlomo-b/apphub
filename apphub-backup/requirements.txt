@@ -1,0 +1,6 @@
+fastapi==0.115.12
+uvicorn[standard]==0.34.2
+boto3==1.35.0
+azure-identity==1.19.0
+azure-storage-blob==12.24.0
+google-cloud-storage==2.19.0

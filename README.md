@@ -2,14 +2,19 @@
 
 One place for all your resources — DevOps, networking, cloud tools, and anything else you want under one login.
 
-Sign in with a local username/password or **Azure AD SAML SSO**, group links into sections, add tiles (name, URL, icon), and open them from a single dashboard. Port **8092**, HTTPS **443** via Traefik for SAML. Code is in `apphub-ui/`.
+Sign in with a local username/password or **Azure AD SAML SSO**, group links into sections, add tiles (name, URL, icon), and open them from a single dashboard. The browser still uses one host. Three processes sit behind it:
+
+- **apphub** (`apphub-ui/`) — page, API, Atlas, Admin/Viewer checks
+- **apphub-auth** — local login and Azure SAML (`/api/login`, `/api/logout`, `/remote/saml`)
+- **apphub-backup** — AWS, Azure, or GCP upload and restore. No public URL. The app calls it with `BACKUP_SERVICE_TOKEN`
+
+Each image has its own tag file: `apphub-ui/image-tag.txt`, `apphub-auth/image-tag.txt`, `apphub-backup/image-tag.txt`. Azure still assigns `AppHubAdmin` / `AppHubViewer`.
 
 ![AppHub dashboard](docs/dashboard.png)
 
 ## Run
 
 ```bash
-cd apphub-ui
 cp docker-compose.example.yml docker-compose.yml   # if you do not have one yet
 # edit docker-compose.yml with login, Mongo, and SAML values (file is gitignored)
 docker compose up -d --build

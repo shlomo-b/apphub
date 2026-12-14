@@ -219,3 +219,4 @@ __marimo__/
 docker-compose.yml
 apphub-ui/gcp-storage.json
 gcp-storage.json
+charts/apphub/
