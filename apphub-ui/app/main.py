@@ -3,9 +3,7 @@ from __future__ import annotations
 import base64
 import json
 import logging
-import os
 import re
-import secrets
 import threading
 import time
 import uuid
@@ -25,14 +23,13 @@ from fastapi import FastAPI, File, Form, HTTPException, Request, UploadFile
 from pymongo import ReplaceOne
 from fastapi.responses import FileResponse, Response
 from fastapi.staticfiles import StaticFiles
-from pydantic import BaseModel
-from starlette.middleware.sessions import SessionMiddleware
 from uvicorn.middleware.proxy_headers import ProxyHeadersMiddleware
 
+from app import access
+from app import backup_client
 from app import mongodb_atlas as atlas
 from app import metrics as metrics_mod
-from app import saml as saml_mod
-from app import cloud_upload
+from app.session_cookie import install_session
 
 log = logging.getLogger("apphub")
 logging.basicConfig(level=logging.INFO, format="%(levelname)s:     %(message)s")
@@ -49,18 +46,10 @@ def _run_parallel(*fns: Callable[[], Any]) -> list[Any]:
         return [future.result() for future in futures]
 
 
-def require_env(name: str) -> str:
-    value = os.environ.get(name, "").strip()
-    if not value:
-        raise RuntimeError(f"Environment variable {name} must not be empty")
-    return value
-
-
 ROOT = Path(__file__).resolve().parent.parent
 STATIC = ROOT / "static"
 DATA = ROOT / "data" / "apps.json"
 ICONS_DIR = ROOT / "data" / "icons"
-SESSION_FILE = ROOT / "data" / ".session_secret"
 
 DEFAULT_SECTIONS = [
     {"id": "devops-tools", "name": "DevOps-Tools", "collection": "devops", "builtin": True, "order": 0},
@@ -87,9 +76,6 @@ TYPE_EXTS = {
 }
 MAX_ICON = 2 * 1024 * 1024
 ICON_SIZE = 256
-APP_USER = require_env("APPHUB_USER")
-APP_PASSWORD = require_env("APPHUB_PASSWORD")
-
 _lock = threading.RLock()
 _apps_cache: list[dict[str, Any]] | None = None
 _sections_cache: list[dict[str, Any]] | None = None
@@ -106,38 +92,8 @@ app = FastAPI(title="AppHub")
 app.include_router(metrics_mod.router)
 
 
-def _session_secret() -> str:
-    if atlas.USE_MONGODB:
-        col = atlas.mongo_db().settings
-        doc = col.find_one({"_id": "session"})
-        secret = str((doc or {}).get("secret") or "").strip()
-        if secret:
-            return secret
-        value = secrets.token_hex(32)
-        col.replace_one({"_id": "session"}, {"_id": "session", "secret": value}, upsert=True)
-        return value
-    SESSION_FILE.parent.mkdir(parents=True, exist_ok=True)
-    if SESSION_FILE.exists() and SESSION_FILE.read_text(encoding="utf-8").strip():
-        return SESSION_FILE.read_text(encoding="utf-8").strip()
-    value = secrets.token_hex(32)
-    SESSION_FILE.write_text(value, encoding="utf-8")
-    return value
-
-
-_https_only = os.environ.get("SESSION_HTTPS_ONLY", "false").strip().lower() in {
-    "1",
-    "true",
-    "yes",
-    "on",
-}
-app.add_middleware(
-    SessionMiddleware,
-    secret_key=_session_secret(),
-    same_site="lax",
-    https_only=_https_only,
-)
+install_session(app, atlas)
 app.add_middleware(ProxyHeadersMiddleware, trusted_hosts="*")
-saml_mod.attach(app)
 app.mount("/static", StaticFiles(directory=STATIC), name="static")
 
 
@@ -145,7 +101,7 @@ def require_login(request: Request, *, allow_viewer: bool = False) -> None:
     if not request.session.get("user"):
         raise HTTPException(status_code=401, detail="Not logged in")
     if not allow_viewer:
-        saml_mod.reject_viewer_write(request)
+        access.reject_viewer_write(request)
 
 
 def ensure_collections() -> None:
@@ -1050,15 +1006,6 @@ def clean_section_name(value: str) -> str:
     return clean_name(value)
 
 
-class LoginIn(BaseModel):
-    username: str
-    password: str
-
-
-class SectionIn(BaseModel):
-    name: str
-
-
 def upsert_app(
     name: str,
     url: str,
@@ -1111,6 +1058,18 @@ def upsert_app(
     }
 
 
+@app.get("/healthz")
+def healthz() -> dict[str, bool]:
+    return {"ok": True}
+
+
+@app.get("/readyz")
+def readyz() -> dict[str, bool]:
+    if atlas.USE_MONGODB and not atlas.mongo_status().get("connected"):
+        raise HTTPException(status_code=503, detail="mongodb unavailable")
+    return {"ok": True}
+
+
 @app.get("/")
 def index() -> FileResponse:
     return FileResponse(
@@ -1119,62 +1078,50 @@ def index() -> FileResponse:
     )
 
 
-@app.post("/api/login")
-def login(body: LoginIn, request: Request) -> dict[str, Any]:
-    if body.username != APP_USER or body.password != APP_PASSWORD:
-        raise HTTPException(status_code=401, detail="Wrong username or password")
-    request.session["user"] = body.username
-    saml_mod.clear_sso_session(request)
-    return {"user": body.username, "mongodb": atlas.mongo_status(), **saml_mod.session_user_info(request)}
-
-
-@app.post("/api/logout")
-def logout(request: Request) -> dict[str, bool]:
-    request.session.clear()
-    return {"ok": True}
-
-
 @app.get("/api/me")
 def me(request: Request) -> dict[str, Any]:
     user = request.session.get("user")
     if not user:
         raise HTTPException(status_code=401, detail="Not logged in")
+    cloud = backup_client.status()
     return {
         "user": str(user),
         "mongodb": atlas.mongo_status(),
-        "aws": cloud_upload.is_cloud_enabled(),
-        "cloud": cloud_upload.is_cloud_enabled(),
-        "backup_storage_label": cloud_upload.get_backup_storage_label(),
-        **saml_mod.session_user_info(request),
+        "aws": cloud.get("aws"),
+        "cloud": cloud.get("cloud"),
+        "backup_storage_label": cloud.get("backup_storage_label") or "cloud storage",
+        **access.session_user_info(request),
     }
 
 
 @app.get("/api/apps")
 def list_apps(request: Request) -> dict[str, Any]:
     require_login(request)
+    cloud = backup_client.status()
     with _lock:
         sections = load_sections()
         return {
             "apps": load_apps(sections),
             "sections": sections,
             "mongodb": atlas.mongo_status(),
-            "aws": cloud_upload.is_cloud_enabled(),
-            "cloud": cloud_upload.is_cloud_enabled(),
-            "backup_storage_label": cloud_upload.get_backup_storage_label(),
+            "aws": cloud.get("aws"),
+            "cloud": cloud.get("cloud"),
+            "backup_storage_label": cloud.get("backup_storage_label") or "cloud storage",
         }
 
 
 @app.post("/api/apps/backup")
 def backup_apps(request: Request) -> dict[str, Any]:
     require_login(request)
-    if not cloud_upload.is_cloud_enabled():
+    cloud = backup_client.status()
+    if not cloud.get("cloud"):
         raise HTTPException(status_code=400, detail="Cloud backup is disabled")
-    label = cloud_upload.get_backup_storage_label()
+    label = str(cloud.get("backup_storage_label") or "cloud storage")
     started = time.monotonic()
     with _lock:
         sections = load_sections()
         apps, icons = _run_parallel(lambda: load_apps(sections), snapshot_icons)
-        ok, err = cloud_upload.push_snapshot(apps, sections, icons)
+        backup_client.push_snapshot(apps, sections, icons)
     log.info(
         "Backup snapshot %.0fms apps=%s sections=%s icons=%s",
         (time.monotonic() - started) * 1000,
@@ -1182,22 +1129,19 @@ def backup_apps(request: Request) -> dict[str, Any]:
         len(sections),
         len(icons),
     )
-    if not ok:
-        raise HTTPException(status_code=500, detail=f"Backup to {label} failed: {err}")
     return {"ok": True, "message": f"Backup completed — saved to {label}"}
 
 
 @app.post("/api/apps/restore")
 def restore_apps(request: Request) -> dict[str, Any]:
     require_login(request, allow_viewer=True)
-    if not cloud_upload.is_cloud_enabled():
+    cloud = backup_client.status()
+    if not cloud.get("cloud"):
         raise HTTPException(status_code=400, detail="Cloud restore is disabled")
-    label = cloud_upload.get_backup_storage_label()
-    payload, err = cloud_upload.fetch_snapshot()
-    if err:
-        raise HTTPException(status_code=500, detail=f"Restore from {label} failed: {err}")
+    label = str(cloud.get("backup_storage_label") or "cloud storage")
+    payload = backup_client.fetch_snapshot()
     with _lock:
-        counts = apply_snapshot(payload or {})
+        counts = apply_snapshot(payload)
     return {
         "ok": True,
         "message": restore_result_message(label, counts),
@@ -1409,5 +1353,4 @@ migrate_file_apps()
 hydrate_remote_icons()
 load_apps()
 repair_missing_icons()
-cloud_upload.log_cloud_config()
 
