@@ -4,8 +4,8 @@ One place for all your resources — DevOps, networking, cloud tools, and anythi
 
 Sign in with a local username/password or **Azure AD SAML SSO**, group links into sections, add tiles (name, URL, icon), and open them from a single dashboard. The browser still uses one host. Three processes sit behind it:
 
-- **apphub** (`apphub-ui/`) — page, API, Atlas, Admin/Viewer checks
-- **apphub-auth** — local login and Azure SAML (`/api/login`, `/api/logout`, `/remote/saml`)
+- **apphub** (`apphub-ui/`) — page, API, Mongo (Atlas or regular), Admin/Viewer checks
+- **apphub-auth** — local login and Azure SAML (`/api/login`, `/api/logout`, `/remote/saml`). No Mongo
 - **apphub-backup** — AWS, Azure, or GCP upload and restore. No public URL. The app calls it with `BACKUP_SERVICE_TOKEN`
 
 Each image has its own tag file: `apphub-ui/image-tag.txt`, `apphub-auth/image-tag.txt`, `apphub-backup/image-tag.txt`. Azure still assigns `AppHubAdmin` / `AppHubViewer`.
@@ -37,9 +37,10 @@ docker compose down
 | `FRONTEND_URL_SAML` | Public AppHub URL Azure redirects back to |
 | `AZURE_APP_ROLE_ADMIN` / `AZURE_APP_ROLE_VIEWER` | Optional. Defaults: `AppHubAdmin` / `AppHubViewer`. Set only if Azure uses different role names |
 | `ALLOWED_EMAIL_DOMAINS` / `ALLOWED_ORGANIZATIONS_ID` | Optional SAML filters |
-| `SESSION_HTTPS_ONLY` | `true` behind Traefik HTTPS |
-| `USE_MONGODB` | `true` = Mongo, `false` = local JSON |
-| `MONGO_HOST` | Atlas host or `mongo` |
+| `SESSION_HTTPS_ONLY` | Login cookie. Default **`true`** (HTTPS). Set **`false`** only if you open AppHub over plain HTTP. Same value on **apphub** and **apphub-auth** |
+| `SESSION_SECRET` | Same long random value on **apphub** and **apphub-auth** so the login cookie matches. Auth does not use Mongo |
+| `USE_MONGODB` | App pod only. `true` = Mongo, `false` = local JSON |
+| `MONGO_HOST` | App pod only. Atlas host (`*.mongodb.net`) or regular Mongo (`mongo`) |
 | `MONGO_DB` | Database name |
 | `MONGO_URI` | Optional full URI |
 | `MONGO_INITDB_ROOT_USERNAME` / `MONGO_INITDB_ROOT_PASSWORD` | Mongo credentials |

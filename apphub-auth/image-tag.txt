@@ -1,1 +1,1 @@
-apphub-auth-v1.0.0
+apphub-auth-v2.1.0

@@ -1,4 +1,4 @@
-"""Azure SAML and local login. This pod does not serve tiles or talk to cloud storage."""
+"""Azure SAML and local login. This pod does not use Mongo or cloud storage."""
 
 from __future__ import annotations
 
@@ -10,7 +10,6 @@ from fastapi import FastAPI, HTTPException, Request
 from pydantic import BaseModel
 from uvicorn.middleware.proxy_headers import ProxyHeadersMiddleware
 
-from app import mongodb_atlas as atlas
 from app import saml as saml_mod
 from app.session_cookie import install_session
 
@@ -27,16 +26,10 @@ def require_env(name: str) -> str:
 
 APP_USER = require_env("APPHUB_USER")
 APP_PASSWORD = require_env("APPHUB_PASSWORD")
-
-if atlas.USE_MONGODB:
-    atlas.wait_for_mongo()
-    if atlas.using_atlas():
-        log.info("Connected to MongoDB Atlas successfully")
-    else:
-        log.info("Connected to MongoDB successfully")
+require_env("SESSION_SECRET")
 
 app = FastAPI(title="AppHub Auth")
-install_session(app, atlas)
+install_session(app)
 app.add_middleware(ProxyHeadersMiddleware, trusted_hosts="*")
 saml_mod.attach(app)
 
@@ -53,8 +46,6 @@ def healthz() -> dict[str, bool]:
 
 @app.get("/readyz")
 def readyz() -> dict[str, bool]:
-    if atlas.USE_MONGODB and not atlas.mongo_status().get("connected"):
-        raise HTTPException(status_code=503, detail="mongodb unavailable")
     return {"ok": True}
 
 
@@ -64,7 +55,7 @@ def login(body: LoginIn, request: Request) -> dict[str, Any]:
         raise HTTPException(status_code=401, detail="Wrong username or password")
     request.session["user"] = body.username
     saml_mod.clear_sso_session(request)
-    return {"user": body.username, "mongodb": atlas.mongo_status(), **saml_mod.session_user_info(request)}
+    return {"user": body.username, **saml_mod.session_user_info(request)}
 
 
 @app.post("/api/logout")
