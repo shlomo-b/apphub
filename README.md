@@ -37,7 +37,7 @@ docker compose down
 | `FRONTEND_URL_SAML` | Public AppHub URL Azure redirects back to |
 | `AZURE_APP_ROLE_ADMIN` / `AZURE_APP_ROLE_VIEWER` | Optional. Defaults: `AppHubAdmin` / `AppHubViewer`. Set only if Azure uses different role names |
 | `ALLOWED_EMAIL_DOMAINS` / `ALLOWED_ORGANIZATIONS_ID` | Optional SAML filters |
-| `SESSION_HTTPS_ONLY` | `true` behind Traefik HTTPS |
+| `SESSION_HTTPS_ONLY` | Login cookie. Default **`true`** (HTTPS). Set **`false`** only if you open AppHub over plain HTTP. Same value on **apphub** and **apphub-auth** |
 | `SESSION_SECRET` | Same long random value on **apphub** and **apphub-auth** so the login cookie matches. Auth does not use Mongo |
 | `USE_MONGODB` | App pod only. `true` = Mongo, `false` = local JSON |
 | `MONGO_HOST` | App pod only. Atlas host (`*.mongodb.net`) or regular Mongo (`mongo`) |

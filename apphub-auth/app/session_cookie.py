@@ -12,7 +12,7 @@ from starlette.middleware.sessions import SessionMiddleware
 
 
 def _https_only() -> bool:
-    return os.environ.get("SESSION_HTTPS_ONLY", "false").strip().lower() in {
+    return os.environ.get("SESSION_HTTPS_ONLY", "true").strip().lower() in {
         "1",
         "true",
         "yes",
