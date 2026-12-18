@@ -19,10 +19,14 @@ RUN apt-get update -y \
     && rm -rf /var/lib/apt/lists/*
 
 COPY app ./app
-RUN mkdir -p /app/data \
-    && adduser --disabled-password --gecos "" appuser --uid 1000 \
+RUN mkdir -p /app/data
+
+# ------------ NEW (security best practice) -------------
+# Create a non-root user and give it the app files
+RUN adduser --disabled-password --gecos "" appuser --uid 1000 \
     && chown -R appuser:appuser /app
 
+# Switch to the new user
 USER appuser
 
 EXPOSE 80

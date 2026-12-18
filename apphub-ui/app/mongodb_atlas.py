@@ -1,4 +1,4 @@
-"""MongoDB Atlas connection. Same pattern as CronBoard and k8s-ipam."""
+"""Mongo for the app pod only: Atlas (*.mongodb.net) or regular Mongo (host mongo)."""
 
 from __future__ import annotations
 

@@ -17,6 +17,28 @@ function isSsoViewer() {
   return state.isSso && state.ssoRole === "viewer";
 }
 
+function askConfirm(message, title = "Confirm") {
+  return new Promise((resolve) => {
+    const dialog = $("confirm-dialog");
+    $("confirm-title").textContent = title;
+    $("confirm-text").textContent = message;
+    const finish = (ok) => {
+      $("confirm-ok").onclick = null;
+      $("confirm-cancel").onclick = null;
+      dialog.oncancel = null;
+      if (dialog.open) dialog.close();
+      resolve(ok);
+    };
+    $("confirm-ok").onclick = () => finish(true);
+    $("confirm-cancel").onclick = () => finish(false);
+    dialog.oncancel = (event) => {
+      event.preventDefault();
+      finish(false);
+    };
+    dialog.showModal();
+  });
+}
+
 function applyTheme(dark) {
   document.documentElement.classList.toggle("dark", dark);
   localStorage.setItem("apphub-theme", dark ? "dark" : "light");
@@ -462,7 +484,7 @@ $("section-delete").addEventListener("click", async () => {
   const section = state.sections.find((row) => row.id === id);
   if (!id || !section) return;
   $("section-error").hidden = true;
-  if (!confirm(`Delete "${section.name}" and all apps in it?`)) return;
+  if (!(await askConfirm(`Delete "${section.name}" and all apps in it?`, "Delete section"))) return;
   try {
     await api(`/api/sections/${encodeURIComponent(id)}`, { method: "DELETE" });
     $("section-dialog").close();
@@ -521,7 +543,7 @@ $("backup-btn").addEventListener("click", async () => {
 });
 $("restore-btn").addEventListener("click", async () => {
   if (!state.aws) return;
-  if (!confirm(`Restore apps from ${state.cloudLabel}? Current tiles will be replaced.`)) return;
+  if (!(await askConfirm(`Restore apps from ${state.cloudLabel}? Current tiles will be replaced.`, "Restore"))) return;
   try {
     showToast(`Restoring from ${state.cloudLabel}...`, "warning");
     const data = await api("/api/apps/restore", { method: "POST" });
@@ -600,7 +622,9 @@ $("grid").addEventListener("click", async (e) => {
     const app = state.apps.find((row) => row.id === edit.dataset.edit);
     if (app) openDialog(app);
   }
-  if (del && confirm("Remove this app from AppHub?")) {
+  if (del) {
+    e.preventDefault();
+    if (!(await askConfirm("Remove this app from AppHub?", "Remove app"))) return;
     await api(`/api/apps/${del.dataset.del}`, { method: "DELETE" });
     await refresh();
   }

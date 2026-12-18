@@ -7,12 +7,14 @@ services:
     container_name: apphub
     environment:
       - TZ=Asia/Jerusalem
+      # App pod only. Atlas host, or MONGO_HOST=mongo for a regular Mongo container.
       - USE_MONGODB=true
       - MONGO_HOST=your-cluster.mongodb.net
       - MONGO_DB=apphub
       - MONGO_INITDB_ROOT_USERNAME=
       - MONGO_INITDB_ROOT_PASSWORD=
       - SESSION_HTTPS_ONLY=true
+      - SESSION_SECRET=change-me
       - BACKUP_URL=http://apphub-backup:80
       - BACKUP_SERVICE_TOKEN=change-me
     labels:
@@ -42,12 +44,8 @@ services:
       - TZ=Asia/Jerusalem
       - APPHUB_USER=
       - APPHUB_PASSWORD=
-      - USE_MONGODB=true
-      - MONGO_HOST=your-cluster.mongodb.net
-      - MONGO_DB=apphub
-      - MONGO_INITDB_ROOT_USERNAME=
-      - MONGO_INITDB_ROOT_PASSWORD=
       - SESSION_HTTPS_ONLY=true
+      - SESSION_SECRET=change-me
       - ENABLE_SAML=true
       - SAML_IDENTIFIER=https://10.0.11.10/remote/saml/metadata
       - SAML_REPLY_URL=https://10.0.11.10/remote/saml/acs

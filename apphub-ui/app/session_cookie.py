@@ -1,21 +1,14 @@
 """Shared session cookie for the app pod and the auth pod.
 
-Both processes must sign the cookie with the same secret. With Mongo that secret
-lives in the settings collection. With a volume it lives in /app/data/.session_secret.
+Both processes must sign the cookie with the same SESSION_SECRET.
+Auth does not use Mongo. The app pod still uses Atlas or regular Mongo for tiles.
 """
 
 from __future__ import annotations
 
 import os
-import secrets
-from pathlib import Path
 
-from pymongo import ReturnDocument
-from pymongo.errors import DuplicateKeyError
 from starlette.middleware.sessions import SessionMiddleware
-
-ROOT = Path(__file__).resolve().parent.parent
-SESSION_FILE = ROOT / "data" / ".session_secret"
 
 
 def _https_only() -> bool:
@@ -27,36 +20,17 @@ def _https_only() -> bool:
     }
 
 
-def session_secret(atlas) -> str:
-    if atlas.USE_MONGODB:
-        col = atlas.mongo_db().settings
-        try:
-            doc = col.find_one_and_update(
-                {"_id": "session"},
-                {"$setOnInsert": {"secret": secrets.token_hex(32)}},
-                upsert=True,
-                return_document=ReturnDocument.AFTER,
-            )
-        except DuplicateKeyError:
-            doc = col.find_one({"_id": "session"})
-        secret = str((doc or {}).get("secret") or "").strip()
-        if secret:
-            return secret
-        value = secrets.token_hex(32)
-        col.update_one({"_id": "session"}, {"$set": {"secret": value}})
-        return value
-    SESSION_FILE.parent.mkdir(parents=True, exist_ok=True)
-    if SESSION_FILE.exists() and SESSION_FILE.read_text(encoding="utf-8").strip():
-        return SESSION_FILE.read_text(encoding="utf-8").strip()
-    value = secrets.token_hex(32)
-    SESSION_FILE.write_text(value, encoding="utf-8")
+def session_secret() -> str:
+    value = os.environ.get("SESSION_SECRET", "").strip()
+    if not value:
+        raise RuntimeError("Environment variable SESSION_SECRET must not be empty")
     return value
 
 
-def install_session(app, atlas) -> None:
+def install_session(app) -> None:
     app.add_middleware(
         SessionMiddleware,
-        secret_key=session_secret(atlas),
+        secret_key=session_secret(),
         same_site="lax",
         https_only=_https_only(),
     )

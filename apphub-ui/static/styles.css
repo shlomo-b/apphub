@@ -761,15 +761,20 @@ dialog form {
 .toast.success { background: #2e7d32; color: #fff; }
 .toast.error { background: #c62828; color: #fff; }
 
-.idle-dialog {
+.idle-dialog,
+.confirm-dialog {
   border: 0;
   border-radius: 16px;
   padding: 22px 24px;
   width: min(420px, 92vw);
   box-shadow: var(--shadow);
+  background: var(--card);
+  color: var(--ink);
 }
 .idle-dialog h3 { margin: 0 0 10px; color: #ed6c02; }
-.idle-dialog p { margin: 0 0 18px; color: var(--ink); line-height: 1.5; }
+.idle-dialog p,
+.confirm-dialog p { margin: 0 0 18px; color: var(--ink); line-height: 1.5; }
+.confirm-dialog h3 { margin: 0 0 10px; color: var(--ink); }
 
 .empty {
   grid-column: 1 / -1;

@@ -92,7 +92,7 @@ app = FastAPI(title="AppHub")
 app.include_router(metrics_mod.router)
 
 
-install_session(app, atlas)
+install_session(app)
 app.add_middleware(ProxyHeadersMiddleware, trusted_hosts="*")
 app.mount("/static", StaticFiles(directory=STATIC), name="static")
 

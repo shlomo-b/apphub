@@ -7,14 +7,12 @@ import html as html_module
 import logging
 import os
 import traceback
-from datetime import datetime, timezone
 from typing import Any
 from xml.etree import ElementTree as ET
 
 from fastapi import APIRouter, FastAPI, HTTPException, Request
 from fastapi.responses import HTMLResponse, RedirectResponse, Response
 
-from app import mongodb_atlas as atlas
 from app.sso_roles import (
     AZURE_APP_ROLE_ADMIN,
     AZURE_APP_ROLE_VIEWER,
@@ -508,29 +506,8 @@ def check_saml_response_status(saml_response_b64: str) -> tuple[bool | None, str
 
 
 def persist_sso_user(username: str, email: str, sso_app_role: str, azure_app_roles: list[str]) -> None:
-    if not atlas.USE_MONGODB:
-        return
-    try:
-        col = atlas.mongo_db().sso_login_users
-        user = col.find_one({"username": username})
-        payload = {
-            "username": username,
-            "email": email,
-            "password": "",
-            "role": "sso_user",
-            "sso_app_role": sso_app_role,
-            "azure_app_roles": azure_app_roles,
-        }
-        if not user:
-            payload["created_at"] = datetime.now(timezone.utc)
-            col.insert_one(payload)
-        else:
-            col.update_one(
-                {"_id": user["_id"]},
-                {"$set": {"sso_app_role": sso_app_role, "azure_app_roles": azure_app_roles}},
-            )
-    except Exception as exc:
-        logger.warning("Could not persist SSO user %s: %s", username, exc)
+    # Auth has no Mongo. Role stays on the session cookie for the app pod.
+    logger.info("SSO login user=%s email=%s role=%s claims=%s", username, email, sso_app_role, azure_app_roles)
 
 
 def clear_sso_session(request: Request) -> None:
